@@ -1,0 +1,51 @@
+WITH valid_landrights AS (
+    SELECT 
+        p.gid AS parcelid,
+        lr.righttype,
+        lr.ownerid,
+        COALESCE(a.provincecode, 'no provincecode') AS province_code,
+        COALESCE(a.province_english, 'no address') AS province_name,
+        pr.title AS owner_title
+    FROM cadastre.parcel p
+    INNER JOIN cadastre.landrights lr 
+        ON lr.parcelid = p.gid 
+        AND lr.valid_till = '2100-01-01 00:00:00'
+        AND lr.titlenumber IS NOT NULL
+        AND lr.righttype IS NOT NULL
+        AND EXTRACT(MONTH FROM lr.valid_from) = 9
+    LEFT JOIN cadastre.address a ON a.code = p.villagecode
+    LEFT JOIN cadastre.person pr ON lr.ownerid = pr.gid
+    WHERE p.valid_till = '2100-01-01 00:00:00'
+),
+aggregated_counts AS (
+    SELECT 
+        province_code,
+        province_name,
+        COUNT(*) AS count_total_rights,
+        COUNT(*) FILTER (WHERE righttype IN ('ຊັບເດີມ-ຊາຍ', 'ຊັບເດີມ-ຍິງ', 'ສິນສົມສ້າງ', 'ສິດນຳໃຊ້ຮ່ວມກັນ', 'ນິຕິບຸກຄົນ', 'ດິນລັດ', 'ດິນລວມໝູ່')) AS count_registered_rights,
+        COUNT(*) FILTER (WHERE righttype IN ('ຊັບເດີມ-ຍິງ', 'ສິດນຳໃຊ້ຮ່ວມກັນ') OR (righttype = 'ສິນສົມສ້າງ' AND owner_title IN ('ທ້າວ', 'ນາງ'))) AS count_men_women,
+        COUNT(*) FILTER (WHERE righttype = 'ຊັບເດີມ-ຊາຍ') AS count_men,
+        COUNT(*) FILTER (WHERE righttype = 'ຊັບເດີມ-ຍິງ') AS count_women,
+        COUNT(*) FILTER (WHERE righttype = 'ສິນສົມສ້າງ') AS count_conjugal,
+        COUNT(*) FILTER (WHERE righttype = 'ສິດນຳໃຊ້ຮ່ວມກັນ') AS count_joint,
+        COUNT(*) FILTER (WHERE righttype = 'ດິນລວມໝູ່') AS count_collective,
+        COUNT(*) FILTER (WHERE righttype = 'ນິຕິບຸກຄົນ') AS count_legal_entity,
+        COUNT(*) FILTER (WHERE righttype = 'ດິນລັດ') AS count_state_land
+    FROM valid_landrights
+    GROUP BY province_code, province_name
+)
+SELECT 
+    province_code,
+    province_name,
+    count_total_rights,
+    count_registered_rights,
+    count_men_women,
+    count_men,
+    count_women,
+    count_conjugal,
+    count_joint,
+    count_collective,
+    count_legal_entity,
+    count_state_land
+FROM aggregated_counts
+ORDER BY province_code;
